@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 
 import '../../../core/i18n/locale_provider.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/donate_helper.dart';
+import '../../../core/utils/guard.dart';
 import '../../providers/app_state.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/app_sidebar.dart';
+import '../../widgets/auth_image.dart';
 import '../../widgets/donate_morning_banner.dart';
+import '../../widgets/user_dashboard_banner.dart';
 import '../flocks/flocks_screen.dart';
 import 'add_farm_screen.dart';
 
@@ -22,6 +25,14 @@ class FarmsScreen extends StatelessWidget {
     Widget bodyContent;
     if (state.loading) {
       bodyContent = const Center(child: CircularProgressIndicator());
+    } else if (state.error != null && state.farms.isEmpty) {
+      bodyContent = EmptyState(
+        title: t('cannot_load'),
+        message: state.error!,
+        actionLabel: t('retry'),
+        icon: Icons.cloud_off_outlined,
+        onAction: state.init,
+      );
     } else if (state.farms.isEmpty) {
       bodyContent = EmptyState(
         title: t('no_farms_title'),
@@ -43,47 +54,28 @@ class FarmsScreen extends StatelessWidget {
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
             if (index == 0) {
-              return Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF1B7A4E), Color(0xFF2E9B67)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t('hero_title'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      t('hero_subtitle', {
-                        'count': '${state.farms.length}',
-                      }),
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
+              // Live numbers for this account from /reports/dashboard.
+              final d = state.dashboard;
+              final rate = d['todayEggRate'] is Map ? d['todayEggRate'] as Map : const {};
+              final weather = d['todayWeather'] is Map ? d['todayWeather'] as Map : const {};
+              return UserDashboardBanner(
+                totalFarms: state.farms.length,
+                totalFlocks: (d['runningFlocks'] as num?)?.toInt() ?? 0,
+                totalLiveBirds: (d['totalBirds'] as num?)?.toInt() ?? 0,
+                eggRate: (rate['ratePerEgg'] as num?)?.toDouble() ?? 0,
+                region: (rate['region'] ?? rate['city'] ?? weather['location'] ?? '-').toString(),
+                temperature: (weather['temperatureC'] as num?)?.toDouble() ?? 0,
+                weatherCondition: (weather['condition'] ?? '-').toString(),
+                weatherAdvice: (weather['weatherAdvice'] ?? '').toString(),
+                onRefresh: state.refreshFarms,
               );
             }
             final farm = state.farms[index - 1];
             return InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () async {
-                await state.selectFarm(farm);
-                if (!context.mounted) return;
+                final ok = await guard(context, () => state.selectFarm(farm));
+                if (!ok || !context.mounted) return;
                 await Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => FlocksScreen(farm: farm),
@@ -99,16 +91,7 @@ class FarmsScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.chip,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(Icons.home_work_outlined,
-                          color: AppColors.primary),
-                    ),
+                    AuthImage(photoId: farm.photoId, size: 48, icon: Icons.home_work_outlined),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -151,29 +134,20 @@ class FarmsScreen extends StatelessWidget {
       );
     }
 
+    // Phones: settings live in a slide-out sidebar (☰). Wide screens: the sidebar stays open on the left.
+    final wide = MediaQuery.of(context).size.width >= 900;
+    final page = Column(
+      children: [
+        const DonateMorningBanner(),
+        Expanded(child: bodyContent),
+      ],
+    );
+
     return Scaffold(
+      drawer: wide ? null : const AppSidebar(),
       appBar: AppBar(
         title: Text(t('app_name')),
-        actions: [
-          IconButton(
-            tooltip: t('donate_developer'),
-            icon: const Icon(Icons.volunteer_activism_outlined),
-            onPressed: () {
-              final locale = context.read<LocaleProvider>();
-              DonateHelper.openUpi(context, locale);
-            },
-          ),
-          IconButton(
-            tooltip: t('about_developer'),
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => Navigator.of(context).pushNamed('/about'),
-          ),
-          IconButton(
-            tooltip: t('settings_backup'),
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.of(context).pushNamed('/settings'),
-          ),
-        ],
+        automaticallyImplyLeading: !wide,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
@@ -184,12 +158,16 @@ class FarmsScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: Text(t('add_farm')),
       ),
-      body: Column(
-        children: [
-          const DonateMorningBanner(),
-          Expanded(child: bodyContent),
-        ],
-      ),
+      body: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const AppSidebar(permanent: true),
+                const VerticalDivider(width: 1),
+                Expanded(child: page),
+              ],
+            )
+          : page,
     );
   }
 }

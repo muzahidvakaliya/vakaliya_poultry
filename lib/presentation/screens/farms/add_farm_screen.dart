@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/i18n/locale_provider.dart';
+import '../../../core/utils/guard.dart';
 import '../../providers/app_state.dart';
 
 class AddFarmScreen extends StatefulWidget {
@@ -32,13 +33,14 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await context.read<AppState>().addFarm(
+      final state = context.read<AppState>();
+      final ok = await guard(context, () => state.addFarm(
             name: _name.text,
             location: _location.text,
             ownerName: _owner.text,
             phone: _phone.text,
-          );
-      if (mounted) Navigator.of(context).pop();
+          ));
+      if (ok && mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _saving = false);
     }

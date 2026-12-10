@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/i18n/locale_provider.dart';
+import '../../../core/utils/guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/farm.dart';
 import '../../../data/models/flock.dart';
@@ -88,7 +89,10 @@ class _AddFlockScreenState extends State<AddFlockScreen> {
     }
     setState(() => _saving = true);
     try {
-      final flock = await context.read<AppState>().addFlock(
+      final state = context.read<AppState>();
+      Flock? flock;
+      final ok = await guard(context, () async {
+        flock = await state.addFlock(
             farmId: widget.farm.id,
             flockNo: _flockNo.text,
             shedNo: _shedNo.text,
@@ -101,9 +105,9 @@ class _AddFlockScreenState extends State<AddFlockScreen> {
                 : double.tryParse(_avgWeight.text.trim()),
             disinfectionChecklist: _checklist,
           );
-      if (!mounted) return;
-      await context.read<AppState>().selectFlock(flock);
-      if (mounted) Navigator.of(context).pop();
+        await state.selectFlock(flock!);
+      });
+      if (ok && mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _saving = false);
     }

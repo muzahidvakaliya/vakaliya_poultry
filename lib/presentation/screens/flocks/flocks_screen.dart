@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/i18n/locale_provider.dart';
+import '../../../core/utils/guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/farm.dart';
 import '../../../data/models/flock.dart';
 import '../../providers/app_state.dart';
+import '../../widgets/account_actions.dart';
+import '../../widgets/auth_image.dart';
 import '../../widgets/common_widgets.dart';
 import 'add_flock_screen.dart';
 import 'flock_detail_screen.dart';
@@ -21,10 +24,24 @@ class FlocksScreen extends StatelessWidget {
     final t = context.watch<LocaleProvider>().t;
     final flocks = state.flocks;
 
+    // The selected farm has the latest photo after an upload.
+    final current = state.selectedFarm?.id == farm.id ? state.selectedFarm! : farm;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(farm.name),
+        title: Row(
+          children: [
+            AuthImage(photoId: current.photoId, size: 36, icon: Icons.home_work_outlined),
+            const SizedBox(width: 10),
+            Expanded(child: Text(current.name, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.add_a_photo_outlined),
+            tooltip: t('farm_photo'),
+            onPressed: () => AccountActions.changeFarmPhoto(context, current),
+          ),
           IconButton(
             icon: const Icon(Icons.add),
             tooltip: t('add_flock'),
@@ -83,8 +100,8 @@ class _FlockTile extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () async {
-        await state.selectFlock(flock);
-        if (!context.mounted) return;
+        final ok = await guard(context, () => state.selectFlock(flock));
+        if (!ok || !context.mounted) return;
         await Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const FlockDetailScreen()),
         );

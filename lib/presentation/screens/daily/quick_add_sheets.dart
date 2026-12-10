@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/guard.dart';
 import '../../../core/i18n/locale_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../providers/app_state.dart';
@@ -109,15 +110,21 @@ class _MortalitySheetState extends State<_MortalitySheet> {
                       return;
                     }
                     setState(() => _saving = true);
-                    await context.read<AppState>().addMortality(
+                    final state = context.read<AppState>();
+                    final ok = await guard(context, () => state.addMortality(
                           date: _date,
                           mortality: m,
                           culls: int.tryParse(_culls.text.trim()) ?? 0,
                           remark: _remark.text.trim().isEmpty
                               ? null
                               : _remark.text.trim(),
-                        );
-                    if (context.mounted) Navigator.pop(context);
+                        ));
+                    if (!context.mounted) return;
+                    if (ok) {
+                      Navigator.pop(context);
+                    } else {
+                      setState(() => _saving = false);
+                    }
                   },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
             child: Text(_saving ? t('saving') : t('save_mortality')),
@@ -263,12 +270,18 @@ class _EggsSheetState extends State<_EggsSheet> {
                       if (_remark.text.trim().isNotEmpty) _remark.text.trim(),
                       if (remarkExtra != null) remarkExtra,
                     ].join(' · ');
-                    await context.read<AppState>().addEggs(
+                    final state = context.read<AppState>();
+                    final ok = await guard(context, () => state.addEggs(
                           date: _date,
                           eggs: eggs,
                           remark: remark.isEmpty ? null : remark,
-                        );
-                    if (context.mounted) Navigator.pop(context);
+                        ));
+                    if (!context.mounted) return;
+                    if (ok) {
+                      Navigator.pop(context);
+                    } else {
+                      setState(() => _saving = false);
+                    }
                   },
             child: Text(_saving ? t('saving') : t('save_eggs')),
           ),

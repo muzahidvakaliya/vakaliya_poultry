@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/i18n/locale_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/services/export_service.dart';
@@ -10,7 +11,9 @@ import '../../providers/app_state.dart';
 import '../../widgets/common_widgets.dart';
 import '../daily/daily_entry_sheet.dart';
 import '../daily/quick_add_sheets.dart';
+import '../daily/today_entry_screen.dart';
 import '../reports/reports_screen.dart';
+import '../stock/stock_sheets.dart';
 import '../vaccination/vaccination_screen.dart';
 
 class FlockDetailScreen extends StatelessWidget {
@@ -73,6 +76,24 @@ class FlockDetailScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _HeroBanner(summary: summary, flockNo: flock.flockNo),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TodayEntryScreen()),
+            ),
+            icon: const Icon(Icons.edit_note, size: 26),
+            label: Column(
+              children: [
+                Text(t('today_entry'),
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                Text(t('today_entry_button_sub'),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400)),
+              ],
+            ),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(64),
+            ),
+          ),
           const SizedBox(height: 16),
           GridView.count(
             shrinkWrap: true,
@@ -150,6 +171,42 @@ class FlockDetailScreen extends StatelessWidget {
               ),
             ),
           ],
+          SectionHeader(title: t('stock')),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.15,
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => showFeedPurchaseSheet(context),
+                child: StatCard(
+                  label: t('feed_stock'),
+                  value: '${state.feedStockKg.toStringAsFixed(1)} kg',
+                  icon: Icons.inventory_2_outlined,
+                  color: state.feedStockKg < 0 ? AppColors.danger : AppColors.primary,
+                  subtitle: '+ ${t('add_feed_stock')}',
+                ),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => showEggSaleSheet(context),
+                child: StatCard(
+                  label: t('egg_stock'),
+                  value: '${state.eggStock}',
+                  icon: Icons.egg_alt_outlined,
+                  color: AppColors.accent,
+                  subtitle: '${t('eggs_as_trays', {
+                    'trays': '${state.eggStock ~/ AppConstants.eggsPerTray}',
+                    'eggs': '${state.eggStock % AppConstants.eggsPerTray}',
+                  })} · ${t('sell_eggs')}',
+                ),
+              ),
+            ],
+          ),
           SectionHeader(title: t('quick_actions')),
           Wrap(
             spacing: 10,
@@ -166,6 +223,17 @@ class FlockDetailScreen extends StatelessWidget {
                 label: t('add_eggs'),
                 color: AppColors.accent,
                 onTap: () => showEggsSheet(context),
+              ),
+              _ActionChip(
+                icon: Icons.add_shopping_cart_outlined,
+                label: t('add_feed_stock'),
+                onTap: () => showFeedPurchaseSheet(context),
+              ),
+              _ActionChip(
+                icon: Icons.sell_outlined,
+                label: t('sell_eggs'),
+                color: AppColors.accent,
+                onTap: () => showEggSaleSheet(context),
               ),
               _ActionChip(
                 icon: Icons.edit_calendar_outlined,
@@ -383,11 +451,18 @@ class _CompareRow extends StatelessWidget {
           child: Text(label,
               style: const TextStyle(color: AppColors.textSecondary)),
         ),
-        Text('${t('actual')} $actual',
-            style: const TextStyle(fontWeight: FontWeight.w600)),
+        // Flexible so long translations wrap instead of overflowing on small phones.
+        Flexible(
+          child: Text('${t('actual')} $actual',
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
         const SizedBox(width: 12),
-        Text('${t('req')} $required',
-            style: const TextStyle(color: AppColors.primary)),
+        Flexible(
+          child: Text('${t('req')} $required',
+              textAlign: TextAlign.end,
+              style: const TextStyle(color: AppColors.primary)),
+        ),
       ],
     );
   }

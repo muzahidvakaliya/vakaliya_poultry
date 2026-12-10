@@ -66,5 +66,15 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Allows plain http to servers on the local network during development; use https in production. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo for your profile or your farm.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo for your profile or your farm.</string>
 </dict>
 </plist>

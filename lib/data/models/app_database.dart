@@ -1,6 +1,7 @@
 import 'daily_record.dart';
 import 'farm.dart';
 import 'flock.dart';
+import 'stock_entry.dart';
 
 /// Root document shape — same JSON works for local, Drive, and future Mongo/API.
 class AppDatabase {
@@ -8,6 +9,7 @@ class AppDatabase {
   final List<Farm> farms;
   final List<Flock> flocks;
   final List<DailyRecord> dailyRecords;
+  final List<StockEntry> stockEntries;
   final DateTime lastUpdated;
 
   const AppDatabase({
@@ -15,6 +17,7 @@ class AppDatabase {
     this.farms = const [],
     this.flocks = const [],
     this.dailyRecords = const [],
+    this.stockEntries = const [],
     required this.lastUpdated,
   });
 
@@ -25,6 +28,7 @@ class AppDatabase {
     List<Farm>? farms,
     List<Flock>? flocks,
     List<DailyRecord>? dailyRecords,
+    List<StockEntry>? stockEntries,
     DateTime? lastUpdated,
   }) {
     return AppDatabase(
@@ -32,6 +36,7 @@ class AppDatabase {
       farms: farms ?? this.farms,
       flocks: flocks ?? this.flocks,
       dailyRecords: dailyRecords ?? this.dailyRecords,
+      stockEntries: stockEntries ?? this.stockEntries,
       lastUpdated: lastUpdated ?? this.lastUpdated,
     );
   }
@@ -41,6 +46,7 @@ class AppDatabase {
         'farms': farms.map((e) => e.toJson()).toList(),
         'flocks': flocks.map((e) => e.toJson()).toList(),
         'dailyRecords': dailyRecords.map((e) => e.toJson()).toList(),
+        'stockEntries': stockEntries.map((e) => e.toJson()).toList(),
         'lastUpdated': lastUpdated.toIso8601String(),
       };
 
@@ -54,6 +60,10 @@ class AppDatabase {
             .toList(),
         dailyRecords: (json['dailyRecords'] as List<dynamic>? ?? [])
             .map((e) => DailyRecord.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        // Older backups have no stock ledger: start empty.
+        stockEntries: (json['stockEntries'] as List<dynamic>? ?? [])
+            .map((e) => StockEntry.fromJson(e as Map<String, dynamic>))
             .toList(),
         lastUpdated: json['lastUpdated'] != null
             ? DateTime.parse(json['lastUpdated'] as String)

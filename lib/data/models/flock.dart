@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../core/utils/json_utils.dart';
+
 enum FlockPhase {
   brooding,
   growing,
@@ -9,20 +11,21 @@ enum FlockPhase {
 
 class Flock extends Equatable {
   final String id;
+  final String flockId;
   final String farmId;
   final String flockNo;
+  final String batchName;
   final String shedNo;
   final String breed;
-  /// True hatch date (computed from arrival − age at purchase when needed).
   final DateTime hatchDate;
-  /// When birds arrived at this farm.
   final DateTime purchaseDate;
-  /// Age in days on purchase/arrival day (1 = fresh day-old chicks).
   final int ageAtPurchaseDays;
   final int chicksReceived;
+  final int currentBirds;
   final double? averageChickWeightGm;
   final int pulletsHoused;
   final FlockPhase phase;
+  final String status;
   final List<bool> disinfectionChecklist;
   final String? notes;
   final DateTime createdAt;
@@ -30,24 +33,30 @@ class Flock extends Equatable {
 
   const Flock({
     required this.id,
+    String? flockId,
     required this.farmId,
     required this.flockNo,
-    required this.shedNo,
+    String? batchName,
+    this.shedNo = '',
     this.breed = 'BV 300',
     required this.hatchDate,
     DateTime? purchaseDate,
     this.ageAtPurchaseDays = 1,
     required this.chicksReceived,
+    int? currentBirds,
     this.averageChickWeightGm,
     this.pulletsHoused = 0,
     this.phase = FlockPhase.brooding,
+    this.status = 'RUNNING',
     this.disinfectionChecklist = const [],
     this.notes,
     required this.createdAt,
     required this.updatedAt,
-  }) : purchaseDate = purchaseDate ?? hatchDate;
+  })  : flockId = flockId ?? id,
+        batchName = batchName ?? flockNo,
+        currentBirds = currentBirds ?? chicksReceived,
+        purchaseDate = purchaseDate ?? hatchDate;
 
-  /// Derive hatch date when farmer buys older birds.
   static DateTime hatchFromArrival({
     required DateTime arrivalDate,
     required int ageAtPurchaseDays,
@@ -79,17 +88,21 @@ class Flock extends Equatable {
 
   Flock copyWith({
     String? id,
+    String? flockId,
     String? farmId,
     String? flockNo,
+    String? batchName,
     String? shedNo,
     String? breed,
     DateTime? hatchDate,
     DateTime? purchaseDate,
     int? ageAtPurchaseDays,
     int? chicksReceived,
+    int? currentBirds,
     double? averageChickWeightGm,
     int? pulletsHoused,
     FlockPhase? phase,
+    String? status,
     List<bool>? disinfectionChecklist,
     String? notes,
     DateTime? createdAt,
@@ -97,17 +110,21 @@ class Flock extends Equatable {
   }) {
     return Flock(
       id: id ?? this.id,
+      flockId: flockId ?? this.flockId,
       farmId: farmId ?? this.farmId,
       flockNo: flockNo ?? this.flockNo,
+      batchName: batchName ?? this.batchName,
       shedNo: shedNo ?? this.shedNo,
       breed: breed ?? this.breed,
       hatchDate: hatchDate ?? this.hatchDate,
       purchaseDate: purchaseDate ?? this.purchaseDate,
       ageAtPurchaseDays: ageAtPurchaseDays ?? this.ageAtPurchaseDays,
       chicksReceived: chicksReceived ?? this.chicksReceived,
+      currentBirds: currentBirds ?? this.currentBirds,
       averageChickWeightGm: averageChickWeightGm ?? this.averageChickWeightGm,
       pulletsHoused: pulletsHoused ?? this.pulletsHoused,
       phase: phase ?? this.phase,
+      status: status ?? this.status,
       disinfectionChecklist: disinfectionChecklist ?? this.disinfectionChecklist,
       notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
@@ -115,71 +132,86 @@ class Flock extends Equatable {
     );
   }
 
+  /// Body sent to the backend. The live bird count is never sent: the server keeps it
+  /// from the daily logs, so an old copy on the phone cannot overwrite it.
   Map<String, dynamic> toJson() => {
-        'id': id,
+        'flockId': flockId,
         'farmId': farmId,
-        'flockNo': flockNo,
+        'batchName': flockNo,
         'shedNo': shedNo,
         'breed': breed,
-        'hatchDate': hatchDate.toIso8601String(),
-        'purchaseDate': purchaseDate.toIso8601String(),
-        'ageAtPurchaseDays': ageAtPurchaseDays,
-        'chicksReceived': chicksReceived,
+        'hatchDate': ymd(hatchDate),
+        'placementDate': ymd(purchaseDate),
+        'ageAtPlacementDays': ageAtPurchaseDays,
+        'initialBirds': chicksReceived,
         'averageChickWeightGm': averageChickWeightGm,
         'pulletsHoused': pulletsHoused,
         'phase': phase.name,
+        'status': status,
         'disinfectionChecklist': disinfectionChecklist,
         'notes': notes,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
       };
 
+  /// Reads the backend format, and the old on-phone backup format. [id] is the flock's business code.
   factory Flock.fromJson(Map<String, dynamic> json) {
-    final hatch = DateTime.parse(json['hatchDate'] as String);
+    final code = asString(pick(json, ['flockId', 'id', '_id'])) ?? '';
+    final age = asInt(pick(json, ['ageAtPlacementDays', 'ageAtPurchaseDays'])) ?? 1;
+    final placed = parseDate(pick(json, ['placementDate', 'purchaseDate']));
+    final hatch = parseDate(json['hatchDate']) ??
+        placed?.subtract(Duration(days: (age < 1 ? 1 : age) - 1)) ??
+        DateTime.now();
+    final chicks = asInt(pick(json, ['initialBirds', 'chicksReceived'])) ?? 0;
+    final name = asString(pick(json, ['batchName', 'flockNo'])) ?? '';
     return Flock(
-      id: json['id'] as String,
-      farmId: json['farmId'] as String,
-      flockNo: json['flockNo'] as String,
-      shedNo: json['shedNo'] as String? ?? '',
-      breed: json['breed'] as String? ?? 'BV 300',
+      id: code,
+      flockId: code,
+      farmId: asString(json['farmId']) ?? '',
+      flockNo: name,
+      batchName: name,
+      shedNo: asString(json['shedNo']) ?? '',
+      breed: asString(json['breed']) ?? 'BV 300',
       hatchDate: hatch,
-      purchaseDate: json['purchaseDate'] != null
-          ? DateTime.parse(json['purchaseDate'] as String)
-          : hatch,
-      ageAtPurchaseDays: json['ageAtPurchaseDays'] as int? ?? 1,
-      chicksReceived: json['chicksReceived'] as int,
-      averageChickWeightGm:
-          (json['averageChickWeightGm'] as num?)?.toDouble(),
-      pulletsHoused: json['pulletsHoused'] as int? ?? 0,
+      purchaseDate: placed ?? hatch,
+      ageAtPurchaseDays: age < 1 ? 1 : age,
+      chicksReceived: chicks,
+      currentBirds: asInt(json['currentBirds']) ?? chicks,
+      averageChickWeightGm: asDouble(json['averageChickWeightGm']),
+      pulletsHoused: asInt(json['pulletsHoused']) ?? 0,
       phase: FlockPhase.values.firstWhere(
         (e) => e.name == json['phase'],
         orElse: () => FlockPhase.brooding,
       ),
-      disinfectionChecklist:
-          (json['disinfectionChecklist'] as List<dynamic>?)
-                  ?.map((e) => e as bool)
-                  .toList() ??
-              const [],
-      notes: json['notes'] as String?,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: DateTime.parse(json['updatedAt'] as String),
+      status: asString(json['status']) ?? 'RUNNING',
+      disinfectionChecklist: (json['disinfectionChecklist'] as List<dynamic>?)
+              ?.map((e) => e == true)
+              .toList() ??
+          const [],
+      notes: asString(json['notes']),
+      createdAt: parseDate(pick(json, ['createdDate', 'createdAt'])) ?? DateTime.now(),
+      updatedAt: parseDate(pick(json, ['updatedDate', 'updatedAt'])) ??
+          parseDate(pick(json, ['createdDate', 'createdAt'])) ??
+          DateTime.now(),
     );
   }
 
   @override
   List<Object?> get props => [
         id,
+        flockId,
         farmId,
         flockNo,
+        batchName,
         shedNo,
         breed,
         hatchDate,
         purchaseDate,
         ageAtPurchaseDays,
         chicksReceived,
+        currentBirds,
         averageChickWeightGm,
         pulletsHoused,
         phase,
+        status,
         disinfectionChecklist,
         notes,
         createdAt,

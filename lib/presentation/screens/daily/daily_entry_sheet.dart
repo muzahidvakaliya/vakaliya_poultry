@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/guard.dart';
 import '../../../core/i18n/locale_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/daily_record.dart';
@@ -80,7 +81,8 @@ class _DailyEntrySheetState extends State<DailyEntrySheet> {
         final trayNote = '$trays tray(s) × ${AppConstants.eggsPerTray}';
         remark = remark.isEmpty ? trayNote : '$remark · $trayNote';
       }
-      await context.read<AppState>().saveDailyRecord(
+      final state = context.read<AppState>();
+      final ok = await guard(context, () => state.saveDailyRecord(
             date: _date,
             feedKg: double.tryParse(_feed.text.trim()) ?? 0,
             eggs: _eggTotal,
@@ -89,8 +91,8 @@ class _DailyEntrySheetState extends State<DailyEntrySheet> {
             bodyWeightGm: double.tryParse(_weight.text.trim()),
             remark: remark.isEmpty ? null : remark,
             existing: widget.existing,
-          );
-      if (mounted) Navigator.pop(context);
+          ));
+      if (ok && mounted) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
